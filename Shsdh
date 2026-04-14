@@ -1,0 +1,736 @@
+-- ============================================================
+--   Untitled Tag Game | Maple Hub v3
+--   Rayfield GUI | Delta compatible | Fixed
+-- ============================================================
+
+local ok, Rayfield = pcall(function()
+    return loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+end)
+if not ok or not Rayfield then
+    Rayfield = loadstring(game:HttpGet('https://raw.githubusercontent.com/shlexware/Rayfield/main/source'))()
+end
+
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting         = game:GetService("Lighting")
+local TweenService     = game:GetService("TweenService")
+local LocalPlayer      = Players.LocalPlayer
+
+repeat task.wait() until LocalPlayer.Character
+    and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+
+local hitboxOn      = false
+local hitboxSize    = 25
+local hitboxVisible = true
+local origSizes     = {}
+local hitboxLoop    = nil
+local flyOn    = false
+local flySpeed = 80
+local flyBV    = nil
+local flyBG    = nil
+local infJumpConn = nil
+local bhopConn    = nil
+local afkConn     = nil
+local noclipConn  = nil
+local origAmb    = Lighting.Ambient
+local origBright = Lighting.Brightness
+local origFogEnd = Lighting.FogEnd
+
+local BODY_PARTS = {
+    "HumanoidRootPart",
+    "UpperTorso", "LowerTorso",
+    "RightUpperArm", "LeftUpperArm",
+    "RightLowerArm", "LeftLowerArm",
+    "RightHand", "LeftHand",
+    "RightUpperLeg", "LeftUpperLeg",
+    "RightLowerLeg", "LeftLowerLeg",
+    "RightFoot", "LeftFoot",
+}
+
+local function expandPlayer(p)
+    if p == LocalPlayer then return end
+    local char = p.Character
+    if not char then return end
+    for _, name in ipairs(BODY_PARTS) do
+        local part = char:FindFirstChild(name)
+        if part and part:IsA("BasePart") then
+            if not origSizes[part] then
+                origSizes[part] = {
+                    size  = part.Size,
+                    trans = part.Transparency,
+                    color = part.Color,
+                    mat   = part.Material,
+                }
+            end
+            part.Size       = Vector3.new(hitboxSize, hitboxSize, hitboxSize)
+            part.CanCollide = false
+            if hitboxVisible then
+                part.Transparency = 0.55
+                part.Color        = Color3.fromRGB(255, 30, 30)
+                part.Material     = Enum.Material.Neon
+            else
+                part.Transparency = 1
+            end
+        end
+    end
+end
+
+local function restorePlayer(p)
+    if not p.Character then return end
+    for _, part in ipairs(p.Character:GetDescendants()) do
+        if part:IsA("BasePart") and origSizes[part] then
+            local o = origSizes[part]
+            pcall(function()
+                part.Size         = o.size
+                part.Transparency = o.trans
+                part.Color        = o.color
+                part.Material     = o.mat
+                part.CanCollide   = true
+            end)
+            origSizes[part] = nil
+        end
+    end
+end
+
+local function restoreAll()
+    for _, p in ipairs(Players:GetPlayers()) do
+        restorePlayer(p)
+    end
+    origSizes = {}
+end
+
+local function startHitbox()
+    if hitboxLoop then hitboxLoop:Disconnect(); hitboxLoop = nil end
+    hitboxLoop = RunService.Heartbeat:Connect(function()
+        if not hitboxOn then return end
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Character then
+                pcall(function() expandPlayer(p) end)
+            end
+        end
+    end)
+end
+
+Players.PlayerAdded:Connect(function(p)
+    p.CharacterAdded:Connect(function()
+        task.wait(1)
+        if hitboxOn then pcall(function() expandPlayer(p) end) end
+    end)
+end)
+for _, p in ipairs(Players:GetPlayers()) do
+    p.CharacterAdded:Connect(function()
+        task.wait(1)
+        if hitboxOn then pcall(function() expandPlayer(p) end) end
+    end)
+end
+
+local function enableFly()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then hum.PlatformStand = true end
+    local oldBG = hrp:FindFirstChild("UTGBG2")
+    local oldBV = hrp:FindFirstChild("UTGBV2")
+    if oldBG then oldBG:Destroy() end
+    if oldBV then oldBV:Destroy() end
+    flyBG = Instance.new("BodyGyro", hrp)
+    flyBG.Name = "UTGBG2"
+    flyBG.MaxTorque = Vector3.new(4e5, 4e5, 4e5)
+    flyBG.P = 3e4; flyBG.D = 500
+    flyBG.CFrame = hrp.CFrame
+    flyBV = Instance.new("BodyVelocity", hrp)
+    flyBV.Name = "UTGBV2"
+    flyBV.MaxForce = Vector3.new(9e6, 9e6, 9e6)
+    flyBV.P = 1e4
+    flyBV.Velocity = Vector3.zero
+end
+
+local function disableFly()
+    local char = LocalPlayer.Character
+    if char then
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            local bg = hrp:FindFirstChild("UTGBG2")
+            local bv = hrp:FindFirstChild("UTGBV2")
+            if bg then bg:Destroy() end
+            if bv then bv:Destroy() end
+        end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.PlatformStand = false end
+    end
+    flyBV = nil; flyBG = nil
+end
+
+local Window = Rayfield:CreateWindow({
+    Name             = " Lxii2Lucky   ·  Join the discord https://discord.gg/zNN7fTDbX",
+    LoadingTitle     = "Sho Hub UPD 1.3 X Meow hub",
+    LoadingSubtitle  = "Untitled Tag Game",
+    Theme            = "Default",
+    ConfigurationSaving = {
+        Enabled    = true,
+        FolderName = "KnownJUTG",
+        FileName   = "UTGConfig",
+    },
+    Discord  = { Enabled = false },
+    KeySystem = false,
+})
+
+local HTab = Window:CreateTab("Hitbox", "crosshair")
+HTab:CreateSection("Body Hitbox Expander")
+
+HTab:CreateToggle({
+    Name         = "Enable Hitbox",
+    CurrentValue = false,
+    Flag         = "HitboxEnabled",
+    Callback     = function(v)
+        hitboxOn = v
+        if v then
+            startHitbox()
+            Rayfield:Notify({Title="Hitbox ON",Content="Body hitboxes expanded — "..hitboxSize.." studs",Duration=3})
+        else
+            if hitboxLoop then hitboxLoop:Disconnect(); hitboxLoop = nil end
+            restoreAll()
+            Rayfield:Notify({Title="Hitbox OFF",Content="All players restored",Duration=2})
+        end
+    end,
+})
+
+HTab:CreateSlider({
+    Name         = "Hitbox Size",
+    Range        = {5, 80},
+    Increment    = 1,
+    Suffix       = " studs",
+    CurrentValue = 25,
+    Flag         = "HitboxSize",
+    Callback     = function(v)
+        hitboxSize = v
+        if hitboxOn then
+            restoreAll()
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer and p.Character then
+                    pcall(function() expandPlayer(p) end)
+                end
+            end
+        end
+    end,
+})
+
+HTab:CreateToggle({
+    Name         = "Show Hitboxes (Red Glow)",
+    CurrentValue = true,
+    Flag         = "HitboxVisible",
+    Callback     = function(v)
+        hitboxVisible = v
+        if hitboxOn then
+            restoreAll()
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer and p.Character then
+                    pcall(function() expandPlayer(p) end)
+                end
+            end
+        end
+    end,
+})
+
+HTab:CreateSection("Quick Presets")
+
+HTab:CreateButton({
+    Name="MAX — 80 Studs",
+    Callback=function()
+        hitboxSize=80
+        if hitboxOn then restoreAll(); for _,p in ipairs(Players:GetPlayers()) do if p~=LocalPlayer and p.Character then pcall(function() expandPlayer(p) end) end end end
+        Rayfield:Notify({Title="MAX Hitbox",Content="80 studs active",Duration=2})
+    end,
+})
+
+HTab:CreateButton({
+    Name="Large — 40 Studs",
+    Callback=function()
+        hitboxSize=40
+        if hitboxOn then restoreAll(); for _,p in ipairs(Players:GetPlayers()) do if p~=LocalPlayer and p.Character then pcall(function() expandPlayer(p) end) end end end
+    end,
+})
+
+HTab:CreateButton({
+    Name="Default — 25 Studs",
+    Callback=function()
+        hitboxSize=25
+        if hitboxOn then restoreAll(); for _,p in ipairs(Players:GetPlayers()) do if p~=LocalPlayer and p.Character then pcall(function() expandPlayer(p) end) end end end
+    end,
+})
+
+HTab:CreateButton({
+    Name="Subtle — 10 Studs",
+    Callback=function()
+        hitboxSize=10
+        if hitboxOn then restoreAll(); for _,p in ipairs(Players:GetPlayers()) do if p~=LocalPlayer and p.Character then pcall(function() expandPlayer(p) end) end end end
+    end,
+})
+
+local MoveTab = Window:CreateTab("Movement", "zap")
+MoveTab:CreateSection("Speed & Jump")
+
+MoveTab:CreateSlider({
+    Name="Walk Speed",Range={8,250},Increment=1,Suffix=" speed",CurrentValue=16,Flag="WalkSpeed",
+    Callback=function(v)
+        local char=LocalPlayer.Character; local hum=char and char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed=v end
+    end,
+})
+
+MoveTab:CreateSlider({
+    Name="Jump Power",Range={7,500},Increment=1,Suffix="",CurrentValue=7,Flag="JumpPower",
+    Callback=function(v)
+        local char=LocalPlayer.Character; local hum=char and char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.UseJumpPower=true; hum.JumpPower=v end
+    end,
+})
+
+MoveTab:CreateToggle({
+    Name="Infinite Jump",CurrentValue=false,Flag="InfJump",
+    Callback=function(v)
+        if infJumpConn then infJumpConn:Disconnect(); infJumpConn=nil end
+        if v then
+            infJumpConn=UserInputService.JumpRequest:Connect(function()
+                local char=LocalPlayer.Character; local hum=char and char:FindFirstChildOfClass("Humanoid")
+                if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+            end)
+        end
+    end,
+})
+
+MoveTab:CreateToggle({
+    Name="Bunny Hop",CurrentValue=false,Flag="BHop",
+    Callback=function(v)
+        if bhopConn then bhopConn:Disconnect(); bhopConn=nil end
+        if v then
+            bhopConn=RunService.Heartbeat:Connect(function()
+                local char=LocalPlayer.Character; local hum=char and char:FindFirstChildOfClass("Humanoid")
+                if hum and hum:GetState()==Enum.HumanoidStateType.Landed then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+            end)
+        end
+    end,
+})
+
+MoveTab:CreateSection("Fly")
+
+MoveTab:CreateSlider({
+    Name="Fly Speed",Range={10,500},Increment=5,Suffix=" speed",CurrentValue=80,Flag="FlySpeed",
+    Callback=function(v) flySpeed=v end,
+})
+
+MoveTab:CreateToggle({
+    Name="Fly (WASD + Space/Ctrl)",CurrentValue=false,Flag="FlyOn",
+    Callback=function(v)
+        flyOn=v
+        if v then enableFly() else disableFly() end
+    end,
+})
+
+MoveTab:CreateSection("Noclip")
+
+MoveTab:CreateToggle({
+    Name="Noclip",CurrentValue=false,Flag="Noclip",
+    Callback=function(v)
+        if noclipConn then noclipConn:Disconnect(); noclipConn=nil end
+        if v then
+            noclipConn=RunService.Stepped:Connect(function()
+                local char=LocalPlayer.Character; if not char then return end
+                for _,p in ipairs(char:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide=false end end
+            end)
+        end
+    end,
+})
+
+MoveTab:CreateSection("Presets")
+
+MoveTab:CreateButton({
+    Name="Speed God (200 speed + inf jump)",
+    Callback=function()
+        local char=LocalPlayer.Character; local hum=char and char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed=200; hum.UseJumpPower=true; hum.JumpPower=200 end
+        Rayfield:Notify({Title="Speed God!",Content="200 speed + 200 jump",Duration=3})
+    end,
+})
+
+MoveTab:CreateButton({
+    Name="Reset Movement",
+    Callback=function()
+        local char=LocalPlayer.Character; local hum=char and char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed=16; hum.UseJumpPower=true; hum.JumpPower=7 end
+    end,
+})
+
+local VisTab = Window:CreateTab("Visuals", "eye")
+VisTab:CreateSection("World")
+
+VisTab:CreateToggle({
+    Name="Full Bright",CurrentValue=false,Flag="FullBright",
+    Callback=function(v)
+        if v then Lighting.Ambient=Color3.fromRGB(255,255,255); Lighting.Brightness=10; Lighting.GlobalShadows=false
+            local atm=Lighting:FindFirstChildOfClass("Atmosphere"); if atm then atm.Density=0; atm.Haze=0 end
+        else Lighting.Ambient=origAmb; Lighting.Brightness=origBright; Lighting.GlobalShadows=true
+            local atm=Lighting:FindFirstChildOfClass("Atmosphere"); if atm then atm.Density=0.3 end end
+    end,
+})
+
+VisTab:CreateToggle({
+    Name="No Fog",CurrentValue=false,Flag="NoFog",
+    Callback=function(v)
+        Lighting.FogEnd=v and 1e6 or origFogEnd
+    end,
+})
+
+VisTab:CreateSection("Player Colors")
+
+VisTab:CreateButton({
+    Name="Rainbow All Players",
+    Callback=function()
+        for _,p in ipairs(Players:GetPlayers()) do
+            if p~=LocalPlayer and p.Character then
+                local hue=math.random()
+                for _,part in ipairs(p.Character:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        pcall(function() part.Color=Color3.fromHSV(hue,1,1); part.Material=Enum.Material.Neon end)
+                    end
+                end
+            end
+        end
+        Rayfield:Notify({Title="Rainbow!",Content="Applied to all players",Duration=2})
+    end,
+})
+
+VisTab:CreateButton({
+    Name="Make All Players Invisible",
+    Callback=function()
+        for _,p in ipairs(Players:GetPlayers()) do
+            if p~=LocalPlayer and p.Character then
+                for _,part in ipairs(p.Character:GetDescendants()) do
+                    if part:IsA("BasePart") then pcall(function() part.Transparency=1 end) end
+                end
+            end
+        end
+        Rayfield:Notify({Title="Invisible",Content="All other players hidden",Duration=2})
+    end,
+})
+
+local CoinsTab = Window:CreateTab("Coins & Unlock", "gift")
+CoinsTab:CreateSection("Auto Redeem All Codes")
+
+local UTG_CODES = {
+    "seeyousoon","CodeUpdate!","THEOTHERTAG","sorry",
+    "HALLOWSISCOMING","ZANY","SEPT2022","UTGBOT",
+    "ADDWALLRUNNING","NICOPATTY","PERPETUALMOTION","CROWNIES",
+    "UPUPDOWNDOWNLEFTRIGHTLEFTRIGHTBASTART",
+    "TAGGAME","anniversary","update","legacy",
+    "1MILLION","UTG","klassic","recode","parkour","500K",
+}
+
+CoinsTab:CreateButton({
+    Name="🎁 Auto Redeem ALL Codes",
+    Callback=function()
+        Rayfield:Notify({Title="Redeeming codes...",Content="Trying all "..#UTG_CODES.." known codes",Duration=4})
+        task.spawn(function()
+            local RS=game:GetService("ReplicatedStorage")
+            local codeRemote=nil
+            for _,v in ipairs(RS:GetDescendants()) do
+                local n=v.Name:lower()
+                if (v:IsA("RemoteFunction") or v:IsA("RemoteEvent")) and (n:find("code") or n:find("redeem")) then
+                    codeRemote=v; break
+                end
+            end
+            for _,code in ipairs(UTG_CODES) do
+                task.wait(0.4)
+                pcall(function()
+                    if codeRemote then
+                        if codeRemote:IsA("RemoteFunction") then codeRemote:InvokeServer(code)
+                        else codeRemote:FireServer(code) end
+                    else
+                        for _,v in ipairs(RS:GetDescendants()) do
+                            if v:IsA("RemoteFunction") or v:IsA("RemoteEvent") then
+                                local n=v.Name:lower()
+                                if n:find("code") or n:find("redeem") or n:find("reward") then
+                                    if v:IsA("RemoteFunction") then v:InvokeServer(code)
+                                    else v:FireServer(code) end
+                                end
+                            end
+                        end
+                    end
+                end)
+            end
+            Rayfield:Notify({Title="Done!",Content="Tried all codes — check your coins!",Duration=4})
+        end)
+    end,
+})
+
+CoinsTab:CreateSection("Auto Collect Map Coins")
+
+CoinsTab:CreateToggle({
+    Name="Auto Collect Coins",CurrentValue=false,Flag="AutoCoin",
+    Callback=function(v)
+        if _G.CoinLoop then _G.CoinLoop:Disconnect(); _G.CoinLoop=nil end
+        if v then
+            _G.CoinLoop=RunService.Heartbeat:Connect(function()
+                local char=LocalPlayer.Character; if not char then return end
+                local hrp=char:FindFirstChild("HumanoidRootPart"); if not hrp then return end
+                for _,obj in ipairs(workspace:GetDescendants()) do
+                    local n=obj.Name:lower()
+                    if obj:IsA("BasePart") and (n:find("coin") or n:find("token") or n:find("pickup")) then
+                        if (obj.Position-hrp.Position).Magnitude<200 then
+                            pcall(function() hrp.CFrame=CFrame.new(obj.Position) end)
+                            task.wait(0.05); break
+                        end
+                    end
+                end
+            end)
+        end
+    end,
+})
+
+CoinsTab:CreateButton({
+    Name="💰 Spam Coin Remote",
+    Callback=function()
+        task.spawn(function()
+            local RS=game:GetService("ReplicatedStorage")
+            for _,v in ipairs(RS:GetDescendants()) do
+                if v:IsA("RemoteEvent") then
+                    local n=v.Name:lower()
+                    if n:find("coin") or n:find("earn") or n:find("reward") or n:find("currency") then
+                        for i=1,50 do
+                            task.wait(0.05)
+                            pcall(function() v:FireServer(999) end)
+                            pcall(function() v:FireServer(9999) end)
+                        end
+                    end
+                end
+            end
+            local ls=LocalPlayer:FindFirstChild("leaderstats")
+            if ls then
+                for _,s in ipairs(ls:GetChildren()) do
+                    if s.Name:lower():find("coin") or s.Name:lower():find("cash") then
+                        pcall(function() s.Value=s.Value+99999 end)
+                    end
+                end
+            end
+            Rayfield:Notify({Title="Coins",Content="Fired coin remotes!",Duration=3})
+        end)
+    end,
+})
+
+local ExtraVisTab = Window:CreateTab("Visuals+", "sparkles")
+ExtraVisTab:CreateSection("Character Visuals")
+
+ExtraVisTab:CreateToggle({
+    Name="Rainbow Character",CurrentValue=false,Flag="RainbowSelf",
+    Callback=function(v)
+        if _G.RainbowConn then _G.RainbowConn:Disconnect(); _G.RainbowConn=nil end
+        if v then
+            local hue=0
+            _G.RainbowConn=RunService.RenderStepped:Connect(function(dt)
+                hue=(hue+dt*0.5)%1
+                local char=LocalPlayer.Character; if not char then return end
+                for _,part in ipairs(char:GetDescendants()) do
+                    if part:IsA("BasePart") and part.Name~="HumanoidRootPart" then
+                        pcall(function() part.Color=Color3.fromHSV(hue,1,1); part.Material=Enum.Material.Neon end)
+                    end
+                end
+            end)
+        end
+    end,
+})
+
+ExtraVisTab:CreateToggle({
+    Name="Neon Body",CurrentValue=false,Flag="NeonBody",
+    Callback=function(v)
+        local char=LocalPlayer.Character; if not char then return end
+        for _,part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                pcall(function() part.Material=v and Enum.Material.Neon or Enum.Material.SmoothPlastic end)
+            end
+        end
+    end,
+})
+
+ExtraVisTab:CreateToggle({
+    Name="Make Yourself Invisible",CurrentValue=false,Flag="SelfInvis",
+    Callback=function(v)
+        local char=LocalPlayer.Character; if not char then return end
+        for _,part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then pcall(function() part.Transparency=v and 1 or 0 end) end
+        end
+    end,
+})
+
+ExtraVisTab:CreateSection("World")
+
+ExtraVisTab:CreateToggle({
+    Name="Rainbow Sky",CurrentValue=false,Flag="RainbowSky",
+    Callback=function(v)
+        if _G.SkyConn then _G.SkyConn:Disconnect(); _G.SkyConn=nil end
+        if v then
+            local hue=0
+            _G.SkyConn=RunService.RenderStepped:Connect(function(dt)
+                hue=(hue+dt*0.3)%1
+                Lighting.Ambient=Color3.fromHSV(hue,0.4,1)
+                Lighting.OutdoorAmbient=Color3.fromHSV((hue+0.3)%1,0.4,1)
+            end)
+        else
+            Lighting.Ambient=origAmb
+        end
+    end,
+})
+
+ExtraVisTab:CreateToggle({
+    Name="Night Mode",CurrentValue=false,Flag="NightMode",
+    Callback=function(v)
+        if v then Lighting.ClockTime=0; Lighting.Brightness=0; Lighting.Ambient=Color3.fromRGB(20,20,40)
+        else Lighting.ClockTime=14; Lighting.Brightness=origBright; Lighting.Ambient=origAmb end
+    end,
+})
+
+ExtraVisTab:CreateButton({
+    Name="Giant Character (x3)",
+    Callback=function()
+        local char=LocalPlayer.Character; if not char then return end
+        for _,part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then pcall(function() part.Size=part.Size*3 end) end
+        end
+        Rayfield:Notify({Title="GIANT",Content="Character x3 size",Duration=2})
+    end,
+})
+
+local UtilTab = Window:CreateTab("Utility", "settings")
+UtilTab:CreateSection("Anti AFK & Kick")
+
+UtilTab:CreateToggle({
+    Name="Anti AFK",CurrentValue=false,Flag="AntiAFK",
+    Callback=function(v)
+        if afkConn then afkConn:Disconnect(); afkConn=nil end
+        if v then
+            afkConn=RunService.Heartbeat:Connect(function()
+                pcall(function()
+                    local vs=game:GetService("VirtualInputManager")
+                    vs:SendKeyEvent(true,Enum.KeyCode.W,false,game)
+                    vs:SendKeyEvent(false,Enum.KeyCode.W,false,game)
+                end)
+            end)
+        end
+    end,
+})
+
+UtilTab:CreateToggle({
+    Name="Anti Kick",CurrentValue=false,Flag="AntiKick",
+    Callback=function(v)
+        if v then
+            pcall(function()
+                local mt=getmetatable(LocalPlayer)
+                if mt then
+                    local old=mt.__index
+                    mt.__index=function(self,key)
+                        if key=="Kick" then return function() end end
+                        return old(self,key)
+                    end
+                end
+            end)
+        end
+    end,
+})
+
+UtilTab:CreateSection("Auto Tag")
+
+UtilTab:CreateToggle({
+    Name="Auto Tag Nearby Players",CurrentValue=false,Flag="AutoTag",
+    Callback=function(v)
+        if _G.UTGAutoTag then _G.UTGAutoTag:Disconnect(); _G.UTGAutoTag=nil end
+        if v then
+            _G.UTGAutoTag=RunService.Heartbeat:Connect(function()
+                local char=LocalPlayer.Character; if not char then return end
+                local hrp=char:FindFirstChild("HumanoidRootPart"); if not hrp then return end
+                for _,p in ipairs(Players:GetPlayers()) do
+                    if p==LocalPlayer then continue end
+                    local pc=p.Character; if not pc then continue end
+                    local ph=pc:FindFirstChild("HumanoidRootPart"); if not ph then continue end
+                    if (ph.Position-hrp.Position).Magnitude<=60 then
+                        pcall(function() hrp.CFrame=CFrame.new(ph.Position+Vector3.new(0,0,2)) end)
+                        for _,rv in ipairs(game:GetService("ReplicatedStorage"):GetDescendants()) do
+                            if rv:IsA("RemoteEvent") then
+                                local n=rv.Name:lower()
+                                if n:find("tag") or n:find("touch") or n:find("hit") then
+                                    pcall(function() rv:FireServer(p) end)
+                                    pcall(function() rv:FireServer(pc) end)
+                                end
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+    end,
+})
+
+UtilTab:CreateSection("Teleport")
+
+for _,p in ipairs(Players:GetPlayers()) do
+    if p~=LocalPlayer then
+        UtilTab:CreateButton({
+            Name="TP to "..p.Name,
+            Callback=function()
+                local char=LocalPlayer.Character; local tchar=p.Character
+                if char and tchar then
+                    local hrp=char:FindFirstChild("HumanoidRootPart"); local thrp=tchar:FindFirstChild("HumanoidRootPart")
+                    if hrp and thrp then
+                        pcall(function() hrp.CFrame=thrp.CFrame+Vector3.new(0,3,0) end)
+                        Rayfield:Notify({Title="Teleported",Content="to "..p.Name,Duration=2})
+                    end
+                end
+            end,
+        })
+    end
+end
+
+UtilTab:CreateSection("Server")
+
+UtilTab:CreateButton({
+    Name="Server Hop",
+    Callback=function()
+        pcall(function() game:GetService("TeleportService"):Teleport(game.PlaceId,LocalPlayer) end)
+    end,
+})
+
+UtilTab:CreateButton({
+    Name="Rejoin",
+    Callback=function()
+        pcall(function() game:GetService("TeleportService"):Teleport(game.PlaceId,LocalPlayer) end)
+    end,
+})
+
+RunService.RenderStepped:Connect(function()
+    if flyOn and flyBV and flyBG then
+        local spd=UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) and flySpeed*2 or flySpeed
+        local dir=Vector3.zero; local cf=workspace.CurrentCamera.CFrame
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir=dir+cf.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir=dir-cf.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir=dir-cf.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir=dir+cf.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir=dir+Vector3.new(0,1,0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir=dir-Vector3.new(0,1,0) end
+        flyBV.Velocity=dir.Magnitude>0 and dir.Unit*spd or Vector3.zero
+        flyBG.CFrame=cf
+    end
+end)
+
+LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(0.5)
+    if flyOn then enableFly() end
+end)
+
+pcall(function() Rayfield:LoadConfiguration() end)
+
+Rayfield:Notify({
+    Title="KnownJ UTG Hub",
+    Content="All features loaded!",
+    Duration=4,
+})
